@@ -1,0 +1,57 @@
+experiment:
+  name: exp1_channel_se
+  output_dir: outputs
+  seed: 42
+
+data:
+  manifest_path: manifest.csv
+  phase_names: [arterial, venous, delayed]
+  fixed_phase: venous
+  resize: [96, 128, 128]
+  clip_hu: [-150, 250]
+  normalization: zscore
+  train_ratio: 0.7
+  val_ratio: 0.15
+  test_ratio: 0.15
+  batch_size: 1
+  num_workers: 0
+  pin_memory: false
+
+model:
+  in_channels: 1
+  n_phases: 3
+  encoder_dims: [16, 32, 64, 128]
+  blocks_per_level: [2, 2, 2, 2]
+  transformer_heads: 4
+  transformer_layers: 2
+  fixed_idx: 1
+  integration_steps: 7
+  max_displacement: 0.35
+  use_checkpointing: false
+  attention:
+    P1: []
+    P2:
+      - name: se
+        reduction: 8
+    P3: []
+    P4: []
+
+training:
+  epochs: 100
+  learning_rate: 0.0001
+  weight_decay: 0.00001
+  amp: false
+  save_every: 10
+  selection_metric: mean_tumor_dice
+  early_stopping_patience: 50
+
+loss:
+  similarity:
+    mind_weight: 1.0
+    ncc_weight: 0.25
+  smoothness_weight: 0.05
+  antifolding_weight: 0.01
+  weak_supervision_weight: 0.3
+  weak_supervision:
+    use_liver: true
+    use_tumor: true

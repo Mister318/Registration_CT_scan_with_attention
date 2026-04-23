@@ -1,0 +1,14 @@
+name: ct-registration-app
+channels:
+  - conda-forge
+  - pytorch
+dependencies:
+  - python=3.11
+  - pytorch
+  - numpy
+  - pandas
+  - pyyaml
+  - gradio
+  - scipy
+  - matplotlib
+  - nibabel

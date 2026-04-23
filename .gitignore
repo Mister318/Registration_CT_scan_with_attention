@@ -1,0 +1,31 @@
+# Virtual Environment
+.venv/
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*.so
+*.pyc
+
+# Jupyter Notebook
+.ipynb_checkpoints/
+*.ipynb_checkpoints/
+
+# Medical Imaging Data
+*.nii
+*.nii.gz
+*.dcm
+
+# Project folders with large data
+dataset_debug/*.nii.gz
+dataset_debug/*.nii
+dataset_debug/*.dcm
+outputs/
+demo_data/
+
+
+# System files
+.DS_Store
+Thumbs.db
