@@ -20,11 +20,13 @@ from .metrics import compute_registration_metrics
 from .model import DiffeomorphicRegistrationNet
 
 
+
 def seed_everything(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
     torch.cuda.manual_seed_all(seed)
+
 
 
 def move_batch_to_device(batch: Dict[str, Any], device: torch.device) -> Dict[str, Any]:
@@ -35,6 +37,7 @@ def move_batch_to_device(batch: Dict[str, Any], device: torch.device) -> Dict[st
         else:
             out[key] = value
     return out
+
 
 
 def prepare_manifest_and_config(cfg: Dict[str, Any], exp_dir: Path) -> Dict[str, Any]:
@@ -55,6 +58,7 @@ def prepare_manifest_and_config(cfg: Dict[str, Any], exp_dir: Path) -> Dict[str,
     return used_cfg
 
 
+
 def create_loaders(cfg: Dict[str, Any]) -> Tuple[DataLoader, DataLoader]:
     train_ds = MultiPhaseRegistrationDataset(cfg['data']['manifest_path'], cfg, split='train')
     val_ds = MultiPhaseRegistrationDataset(cfg['data']['manifest_path'], cfg, split='val')
@@ -68,13 +72,39 @@ def create_loaders(cfg: Dict[str, Any]) -> Tuple[DataLoader, DataLoader]:
     return train_loader, val_loader
 
 
+
 def compute_selection_score(metrics: Dict[str, float], selection_metric: str) -> float:
     if selection_metric in metrics and metrics[selection_metric] == metrics[selection_metric]:
         return float(metrics[selection_metric])
+    tumor_soft = metrics.get('mean_tumor_soft_dice', float('nan'))
+    if tumor_soft == tumor_soft:
+        return float(tumor_soft)
     tumor = metrics.get('mean_tumor_dice', float('nan'))
     if tumor == tumor:
         return float(tumor)
     return float(metrics.get('mean_ncc', 0.0) - metrics.get('mean_foldings', 0.0))
+
+
+
+def infer_selection_mode(selection_metric: str, requested_mode: str) -> str:
+    mode = str(requested_mode).lower().strip()
+    if mode in {'min', 'max'}:
+        return mode
+    name = str(selection_metric).lower()
+    minimize_tokens = ('loss', 'error', 'fold', 'smooth', 'distance', 'penalty')
+    return 'min' if any(token in name for token in minimize_tokens) else 'max'
+
+
+
+def is_better_score(current: float, best: float, mode: str) -> bool:
+    if current != current:
+        return False
+    if best != best:
+        return True
+    if mode == 'min':
+        return current < best
+    return current > best
+
 
 
 def mean_dict(dicts: List[Dict[str, float]]) -> Dict[str, float]:
@@ -88,6 +118,7 @@ def mean_dict(dicts: List[Dict[str, float]]) -> Dict[str, float]:
     return out
 
 
+
 def train_one_epoch(
     model: DiffeomorphicRegistrationNet,
     loader: DataLoader,
@@ -95,7 +126,7 @@ def train_one_epoch(
     loss_fn: RegistrationLoss,
     device: torch.device,
     amp: bool,
-    scaler: torch.cuda.amp.GradScaler,
+    scaler: torch.amp.GradScaler,
 ) -> Dict[str, float]:
     model.train()
     running: List[Dict[str, float]] = []
@@ -114,7 +145,6 @@ def train_one_epoch(
             optimizer.step()
         step_metrics = {k: float(v.item()) for k, v in components.items()}
         running.append(step_metrics)
-        print(f'patient is: {batch["patient_id"]}//// mean score is: {loss}')
     return mean_dict(running)
 
 
@@ -134,8 +164,10 @@ def evaluate(
         _, components = loss_fn(outputs, batch)
         losses.append({f'loss_{k}': float(v.item()) for k, v in components.items()})
         metrics.append(compute_registration_metrics(outputs, batch))
-    out = mean_dict(losses + metrics)
+    out = mean_dict(losses)
+    out.update(mean_dict(metrics))
     return out
+
 
 
 def plot_history(history_df: pd.DataFrame, out_path: Path) -> None:
@@ -148,8 +180,12 @@ def plot_history(history_df: pd.DataFrame, out_path: Path) -> None:
         plt.plot(history_df['epoch'], history_df['val_loss_total'], label='val_total')
     if 'val_mean_tumor_dice' in history_df.columns:
         plt.plot(history_df['epoch'], history_df['val_mean_tumor_dice'], label='val_tumor_dice')
+    #if 'val_mean_tumor_soft_dice' in history_df.columns:
+        #plt.plot(history_df['epoch'], history_df['val_mean_tumor_soft_dice'], label='val_tumor_soft_dice')
     if 'val_mean_ncc' in history_df.columns:
         plt.plot(history_df['epoch'], history_df['val_mean_ncc'], label='val_ncc')
+    #if 'val_mean_displacement' in history_df.columns:
+        #plt.plot(history_df['epoch'], history_df['val_mean_displacement'], label='val_displacement')
     plt.xlabel('Epoch')
     plt.ylabel('Metric')
     plt.title('Training history')
@@ -159,18 +195,31 @@ def plot_history(history_df: pd.DataFrame, out_path: Path) -> None:
     plt.close()
 
 
-def save_checkpoint(path: Path, model: DiffeomorphicRegistrationNet, optimizer: torch.optim.Optimizer, epoch: int, best_score: float, cfg: Dict[str, Any]) -> None:
+
+def save_checkpoint(
+    path: Path,
+    model: DiffeomorphicRegistrationNet,
+    optimizer: torch.optim.Optimizer,
+    epoch: int,
+    best_score: float,
+    cfg: Dict[str, Any],
+    monitor_name: str | None = None,
+    monitor_value: float | None = None,
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(
-        {
-            'model_state': model.state_dict(),
-            'optimizer_state': optimizer.state_dict(),
-            'epoch': epoch,
-            'best_score': best_score,
-            'config': cfg,
-        },
-        path,
-    )
+    state = {
+        'model_state': model.state_dict(),
+        'optimizer_state': optimizer.state_dict(),
+        'epoch': epoch,
+        'best_score': best_score,
+        'config': cfg,
+    }
+    if monitor_name is not None:
+        state['monitor_name'] = monitor_name
+    if monitor_value is not None:
+        state['monitor_value'] = monitor_value
+    torch.save(state, path)
+
 
 
 def run_training(config_path: str) -> Dict[str, Any]:
@@ -187,7 +236,7 @@ def run_training(config_path: str) -> Dict[str, Any]:
     print(f'Устройство: {device}', flush=True)
 
     train_loader, val_loader = create_loaders(used_cfg)
-    #print(f'Train batches: {len(train_loader)} | Val batches: {len(val_loader)}', flush=True)
+    print(f'Train batches: {len(train_loader)} | Val batches: {len(val_loader)}', flush=True)  #  
 
     model = DiffeomorphicRegistrationNet(used_cfg).to(device)
     loss_fn = RegistrationLoss(used_cfg)
@@ -202,10 +251,13 @@ def run_training(config_path: str) -> Dict[str, Any]:
     save_every = int(used_cfg['training'].get('save_every', 10))
     patience = int(used_cfg['training'].get('early_stopping_patience', 30))
     selection_metric = str(used_cfg['training'].get('selection_metric', 'mean_tumor_dice'))
+    selection_mode = infer_selection_mode(selection_metric, str(used_cfg['training'].get('selection_metric_mode', 'auto')))
 
     history_rows: List[Dict[str, float]] = []
-    best_score = -float('inf')
+    best_score = float('inf') if selection_mode == 'min' else -float('inf')
     best_epoch = 0
+    best_loss = float('inf')
+    best_loss_epoch = 0
     patience_left = patience
 
     for epoch in range(1, epochs + 1):
@@ -221,18 +273,71 @@ def run_training(config_path: str) -> Dict[str, Any]:
         )
         val_metrics = evaluate(model, val_loader, loss_fn, device)
         score = compute_selection_score(val_metrics, selection_metric)
-        is_best = score > best_score
-        if is_best:
+        monitored_loss = float(val_metrics.get('loss_total', float('nan')))
+
+        is_best_metric = is_better_score(score, best_score, selection_mode)
+        if is_best_metric:
             best_score = score
             best_epoch = epoch
             patience_left = patience
-            save_checkpoint(exp_dir / 'checkpoints' / 'best.pt', model, optimizer, epoch, best_score, used_cfg)
+            save_checkpoint(
+                exp_dir / 'checkpoints' / 'best.pt',
+                model,
+                optimizer,
+                epoch,
+                best_score,
+                used_cfg,
+                monitor_name=selection_metric,
+                monitor_value=score,
+            )
+            save_checkpoint(
+                exp_dir / 'checkpoints' / 'best_metric.pt',
+                model,
+                optimizer,
+                epoch,
+                best_score,
+                used_cfg,
+                monitor_name=selection_metric,
+                monitor_value=score,
+            )
         else:
             patience_left -= 1
 
-        save_checkpoint(exp_dir / 'checkpoints' / 'last.pt', model, optimizer, epoch, best_score, used_cfg)
+        if monitored_loss == monitored_loss and monitored_loss < best_loss:
+            best_loss = monitored_loss
+            best_loss_epoch = epoch
+            save_checkpoint(
+                exp_dir / 'checkpoints' / 'best_loss.pt',
+                model,
+                optimizer,
+                epoch,
+                best_loss,
+                used_cfg,
+                monitor_name='loss_total',
+                monitor_value=best_loss,
+            )
+
+        save_checkpoint(
+            exp_dir / 'checkpoints' / 'last.pt',
+            model,
+            optimizer,
+            epoch,
+            best_score,
+            used_cfg,
+            monitor_name=selection_metric,
+            monitor_value=score,
+        )
         if save_every > 0 and epoch % save_every == 0:
-            save_checkpoint(exp_dir / 'checkpoints' / f'epoch_{epoch:04d}.pt', model, optimizer, epoch, best_score, used_cfg)
+            save_checkpoint(
+                exp_dir / 'checkpoints' / f'epoch_{epoch:04d}.pt',
+                model,
+                optimizer,
+                epoch,
+                best_score,
+                used_cfg,
+                monitor_name=selection_metric,
+                monitor_value=score,
+            )
 
         row: Dict[str, float] = {'epoch': float(epoch), 'selection_score': float(score)}
         for k, v in train_metrics.items():
@@ -250,9 +355,14 @@ def run_training(config_path: str) -> Dict[str, Any]:
             f"train_total={train_metrics.get('total', float('nan')):.4f} | "
             f"val_total={val_metrics.get('loss_total', float('nan')):.4f} | "
             f"val_tumor_dice={val_metrics.get('mean_tumor_dice', float('nan')):.4f} | "
+            #f"val_tumor_soft={val_metrics.get('mean_tumor_soft_dice', float('nan')):.4f} | "
             f"val_ncc={val_metrics.get('mean_ncc', float('nan')):.4f} | "
+            f"val_disp={val_metrics.get('mean_displacement', float('nan')):.4f} | "
             f"val_foldings={val_metrics.get('mean_foldings', float('nan')):.6f} | "
-            f"best={best_score:.4f} | time={elapsed:.1f}s",
+            f"{selection_metric}={score:.4f} ({selection_mode}) | "
+            f"best_metric={best_score:.4f} @ {best_epoch} | "
+            f"best_loss={best_loss:.4f} @ {best_loss_epoch} | "
+            f"time={elapsed:.1f}s",
             flush=True,
         )
 
@@ -261,10 +371,17 @@ def run_training(config_path: str) -> Dict[str, Any]:
             break
 
     summary = {
+        'selection_metric': selection_metric,
+        'selection_metric_mode': selection_mode,
         'best_score': best_score,
         'best_epoch': best_epoch,
-        'experiment_dir': str(exp_dir),
         'best_checkpoint': str(exp_dir / 'checkpoints' / 'best.pt'),
+        'best_metric_checkpoint': str(exp_dir / 'checkpoints' / 'best_metric.pt'),
+        'best_loss': best_loss,
+        'best_loss_epoch': best_loss_epoch,
+        'best_loss_checkpoint': str(exp_dir / 'checkpoints' / 'best_loss.pt'),
+        'last_checkpoint': str(exp_dir / 'checkpoints' / 'last.pt'),
+        'experiment_dir': str(exp_dir),
         'used_config': str(exp_dir / 'used_config.yaml'),
         'history_csv': str(exp_dir / 'history.csv'),
         'history_png': str(exp_dir / 'history.png'),
@@ -276,10 +393,12 @@ def run_training(config_path: str) -> Dict[str, Any]:
     return summary
 
 
+
 def build_argparser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description='Train standalone multiphase CT registration model')
     parser.add_argument('--config', required=True, help='Path to YAML config')
     return parser
+
 
 
 def main() -> None:

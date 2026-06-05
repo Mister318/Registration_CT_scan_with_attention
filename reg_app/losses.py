@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, Tuple
 
 import torch
 import torch.nn as nn
@@ -31,6 +31,7 @@ def shift_tensor(x: torch.Tensor, dz: int, dy: int, dx: int) -> torch.Tensor:
     y0 = max(-dy, 0)
     x0 = max(-dx, 0)
     return padded[:, :, z0:z0 + d, y0:y0 + h, x0:x0 + w]
+
 
 
 def mind_like_descriptor(x: torch.Tensor, patch_size: int = 3, eps: float = 1e-6) -> torch.Tensor:
@@ -95,6 +96,7 @@ class LocalNCCLoss(nn.Module):
         return result
 
 
+
 def soft_dice_score(pred: torch.Tensor, target: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
     pred = pred.float().reshape(pred.shape[0], -1)
     target = target.float().reshape(target.shape[0], -1)
@@ -102,6 +104,7 @@ def soft_dice_score(pred: torch.Tensor, target: torch.Tensor, eps: float = 1e-6)
     denom = pred.sum(dim=1) + target.sum(dim=1)
     dice = (2.0 * intersection + eps) / (denom + eps)
     return dice.mean()
+
 
 
 def masked_soft_dice_loss(pred: torch.Tensor, target: torch.Tensor, valid: torch.Tensor) -> torch.Tensor:
@@ -115,6 +118,7 @@ def masked_soft_dice_loss(pred: torch.Tensor, target: torch.Tensor, valid: torch
     dice = (2.0 * inter + 1e-6) / (denom + 1e-6)
     loss = 1.0 - dice
     return (loss * valid).sum() / valid.sum().clamp_min(1.0)
+
 
 
 def antifolding_penalty(flow: torch.Tensor, margin: float = 0.0) -> torch.Tensor:
@@ -132,9 +136,13 @@ class RegistrationLoss(nn.Module):
         self.smoothness_weight = float(loss_cfg.get('smoothness_weight', 0.05))
         self.antifolding_weight = float(loss_cfg.get('antifolding_weight', 0.01))
         self.weak_supervision_weight = float(loss_cfg.get('weak_supervision_weight', 0.3))
+        self.average_pairs = bool(loss_cfg.get('average_pairs', True))
         weak_cfg = loss_cfg.get('weak_supervision', {})
         self.use_liver = bool(weak_cfg.get('use_liver', True))
         self.use_tumor = bool(weak_cfg.get('use_tumor', True))
+        self.weak_interpolation = str(weak_cfg.get('interpolation', 'bilinear')).lower().strip()
+        if self.weak_interpolation not in {'bilinear', 'nearest'}:
+            raise ValueError("weak_supervision.interpolation must be 'bilinear' or 'nearest'")
 
         self.mind = MindLoss(patch_size=3)
         self.ncc = LocalNCCLoss(window=9)
@@ -146,49 +154,95 @@ class RegistrationLoss(nn.Module):
         liver_available = batch['liver_available']
         tumor_available = batch['tumor_available']
 
-        sim_total = fixed.new_tensor(0.0)
-        smooth_total = fixed.new_tensor(0.0)
-        anti_total = fixed.new_tensor(0.0)
-        weak_total = fixed.new_tensor(0.0)
+        zero = fixed.new_tensor(0.0)
+        mind_total = zero
+        ncc_total = zero
+        smooth_total = zero
+        anti_total = zero
+        weak_liver_total = zero
+        weak_tumor_total = zero
 
         fixed_liver = liver_masks[:, outputs['fixed_idx']]
         fixed_tumor = tumor_masks[:, outputs['fixed_idx']]
         fixed_liver_av = liver_available[:, outputs['fixed_idx']]
         fixed_tumor_av = tumor_available[:, outputs['fixed_idx']]
 
+        weak_liver_count = 0
+        weak_tumor_count = 0
+        compute_mind = self.mind_weight != 0.0
+        compute_ncc = self.ncc_weight != 0.0
+        compute_smooth = self.smoothness_weight != 0.0
+        compute_anti = self.antifolding_weight != 0.0
+        compute_weak = self.weak_supervision_weight != 0.0 and (self.use_liver or self.use_tumor)
+
         for moving_idx, flow, warped_moving in zip(outputs['moving_indices'], outputs['flows'], outputs['warped_moving']):
-            pair_mind = self.mind(warped_moving, fixed)
-            pair_ncc = self.ncc(warped_moving, fixed)
-            pair_sim = self.mind_weight * pair_mind + self.ncc_weight * pair_ncc
-            pair_smooth = gradient_magnitude(flow)
-            pair_anti = antifolding_penalty(flow)
+            if compute_mind:
+                mind_total = mind_total + self.mind(warped_moving, fixed)
+            if compute_ncc:
+                ncc_total = ncc_total + self.ncc(warped_moving, fixed)
+            if compute_smooth:
+                smooth_total = smooth_total + gradient_magnitude(flow)
+            if compute_anti:
+                anti_total = anti_total + antifolding_penalty(flow)
 
-            sim_total = sim_total + pair_sim
-            smooth_total = smooth_total + pair_smooth
-            anti_total = anti_total + pair_anti
-
-            pair_weak = fixed.new_tensor(0.0)
-            if self.weak_supervision_weight > 0:
+            if compute_weak:
                 if self.use_liver:
                     moving_liver = liver_masks[:, moving_idx]
                     moving_liver_av = liver_available[:, moving_idx]
                     valid = fixed_liver_av * moving_liver_av
-                    warped_liver = warp_volume(moving_liver, flow, mode='nearest')
-                    pair_weak = pair_weak + masked_soft_dice_loss(warped_liver, fixed_liver, valid)
+                    if torch.count_nonzero(valid).item() > 0:
+                        warped_liver = warp_volume(moving_liver, flow, mode=self.weak_interpolation)
+                        weak_liver_total = weak_liver_total + masked_soft_dice_loss(warped_liver, fixed_liver, valid)
+                        weak_liver_count += 1
                 if self.use_tumor:
                     moving_tumor = tumor_masks[:, moving_idx]
                     moving_tumor_av = tumor_available[:, moving_idx]
                     valid = fixed_tumor_av * moving_tumor_av
-                    warped_tumor = warp_volume(moving_tumor, flow, mode='nearest')
-                    pair_weak = pair_weak + masked_soft_dice_loss(warped_tumor, fixed_tumor, valid)
-            weak_total = weak_total + pair_weak
+                    if torch.count_nonzero(valid).item() > 0:
+                        warped_tumor = warp_volume(moving_tumor, flow, mode=self.weak_interpolation)
+                        weak_tumor_total = weak_tumor_total + masked_soft_dice_loss(warped_tumor, fixed_tumor, valid)
+                        weak_tumor_count += 1
 
-        total = sim_total + self.smoothness_weight * smooth_total + self.antifolding_weight * anti_total + self.weak_supervision_weight * weak_total
+        pair_count = max(len(outputs['flows']), 1)
+        if self.average_pairs:
+            if compute_mind:
+                mind_total = mind_total / pair_count
+            if compute_ncc:
+                ncc_total = ncc_total / pair_count
+            if compute_smooth:
+                smooth_total = smooth_total / pair_count
+            if compute_anti:
+                anti_total = anti_total / pair_count
+
+        weak_parts = []
+        if weak_liver_count > 0:
+            weak_liver_total = weak_liver_total / weak_liver_count
+            weak_parts.append(weak_liver_total)
+        else:
+            weak_liver_total = zero
+        if weak_tumor_count > 0:
+            weak_tumor_total = weak_tumor_total / weak_tumor_count
+            weak_parts.append(weak_tumor_total)
+        else:
+            weak_tumor_total = zero
+        weak_total = torch.stack(weak_parts).mean() if weak_parts else zero
+
+        sim_total = self.mind_weight * mind_total + self.ncc_weight * ncc_total
+        total = (
+            sim_total
+            + self.smoothness_weight * smooth_total
+            + self.antifolding_weight * anti_total
+            + self.weak_supervision_weight * weak_total
+        )
         components = {
             'total': total.detach(),
             'similarity': sim_total.detach(),
+            'mind': mind_total.detach(),
+            'ncc_loss': ncc_total.detach(),
             'smoothness': smooth_total.detach(),
             'antifolding': anti_total.detach(),
             'weak_supervision': weak_total.detach(),
+            'weak_liver': weak_liver_total.detach(),
+            'weak_tumor': weak_tumor_total.detach(),
         }
         return total, components

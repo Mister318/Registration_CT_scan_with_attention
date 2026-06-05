@@ -6,25 +6,30 @@ env/
 # Python
 __pycache__/
 *.py[cod]
-*.so
 *.pyc
 
-# Jupyter Notebook
-.ipynb_checkpoints/
-*.ipynb_checkpoints/
+# Models (обученные модели)
+*.pth
+*.ckpt
+*.pt
 
-# Medical Imaging Data
+# Notebooks (черновики)
+*.ipynb
+
+# Medical Imaging Data (только сами файлы, но не структура папок)
 *.nii
 *.nii.gz
 *.dcm
 
-# Project folders with large data
-dataset_debug/*.nii.gz
-dataset_debug/*.nii
-dataset_debug/*.dcm
-outputs/
-demo_data/
-
+# Cache и временные файлы тяжелого обучения
+*.cache
+*.log
+*.pid
+*.lock
+cache/
+.cache/
+*.hdf5
+*.jsonl
 
 # System files
 .DS_Store

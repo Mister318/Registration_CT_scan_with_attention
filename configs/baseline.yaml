@@ -2,13 +2,20 @@ experiment:
   name: baseline_no_attention
   output_dir: outputs
   seed: 42
-
 data:
   manifest_path: manifest.csv
-  phase_names: [arterial, venous, delayed]
+  phase_names:
+  - arterial
+  - venous
+  - delayed
   fixed_phase: venous
-  resize: [96, 128, 128]
-  clip_hu: [-150, 250]
+  resize:
+  - 96
+  - 128
+  - 128
+  clip_hu:
+  - -150
+  - 250
   normalization: zscore
   train_ratio: 0.7
   val_ratio: 0.15
@@ -16,33 +23,41 @@ data:
   batch_size: 1
   num_workers: 0
   pin_memory: false
-
 model:
   in_channels: 1
   n_phases: 3
-  encoder_dims: [16, 32, 64, 128]
-  blocks_per_level: [2, 2, 2, 2]
+  encoder_dims:
+  - 16
+  - 32
+  - 64
+  - 128
+  blocks_per_level:
+  - 2
+  - 2
+  - 2
+  - 2
   transformer_heads: 4
   transformer_layers: 2
   fixed_idx: 1
   integration_steps: 7
   max_displacement: 0.35
-  use_checkpointing: false
+  use_checkpointing: true
   attention:
     P1: []
     P2: []
     P3: []
     P4: []
-
+  pairwise_flow_head: true
+  zero_init_flow: true
 training:
   epochs: 80
   learning_rate: 0.0001
-  weight_decay: 0.00001
-  amp: false
+  weight_decay: 1.0e-05
+  amp: true
   save_every: 10
   selection_metric: mean_tumor_dice
   early_stopping_patience: 30
-
+  selection_metric_mode: auto
 loss:
   similarity:
     mind_weight: 1.0
@@ -53,3 +68,5 @@ loss:
   weak_supervision:
     use_liver: true
     use_tumor: true
+    interpolation: bilinear
+  average_pairs: true

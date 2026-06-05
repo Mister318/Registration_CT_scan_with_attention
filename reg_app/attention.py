@@ -27,6 +27,7 @@ class AttentionStack(nn.Module):
         return len(self.plugins)
 
 
+
 def _reshape_phase_batch(x: torch.Tensor):
     if x.ndim == 6:
         b, t, c, d, h, w = x.shape
@@ -36,11 +37,18 @@ def _reshape_phase_batch(x: torch.Tensor):
     raise ValueError(f'Ожидается 5D или 6D тензор, получено {x.ndim}D')
 
 
+
 def _restore_phase_batch(x: torch.Tensor, original_shape):
     if len(original_shape) == 6:
         b, t, c, d, h, w = original_shape
         return x.reshape(b, t, c, d, h, w)
     return x
+
+
+
+def _identity_centered_scale(gate: torch.Tensor) -> torch.Tensor:
+    # gate in (0, 1) -> scale around identity in (0, 2)
+    return 2.0 * gate
 
 
 class ChannelAttentionSE(AttentionPlugin):
@@ -59,7 +67,7 @@ class ChannelAttentionSE(AttentionPlugin):
         x_flat, shape = _reshape_phase_batch(x)
         b, c, _, _, _ = x_flat.shape
         s = self.pool(x_flat).view(b, c)
-        z = self.fc(s).view(b, c, 1, 1, 1)
+        z = _identity_centered_scale(self.fc(s)).view(b, c, 1, 1, 1)
         out = x_flat * z
         return _restore_phase_batch(out, shape)
 
@@ -76,7 +84,7 @@ class ECA3D(AttentionPlugin):
         b, c, _, _, _ = x_flat.shape
         y = self.pool(x_flat).view(b, 1, c)
         y = self.conv(y)
-        y = self.sigmoid(y).view(b, c, 1, 1, 1)
+        y = _identity_centered_scale(self.sigmoid(y)).view(b, c, 1, 1, 1)
         out = x_flat * y
         return _restore_phase_batch(out, shape)
 
@@ -89,6 +97,7 @@ class PhaseSelfAttention(AttentionPlugin):
         fixed_idx: int = 1,
         fixed_as_query: bool = True,
         broadcast_context: bool = True,
+        init_gain: float = 0.1,
     ) -> None:
         super().__init__()
         if channels % heads != 0:
@@ -104,7 +113,7 @@ class PhaseSelfAttention(AttentionPlugin):
         self.k_proj = nn.Linear(channels, channels, bias=False)
         self.v_proj = nn.Linear(channels, channels, bias=False)
         self.out_proj = nn.Linear(channels, channels, bias=False)
-        self.gamma = nn.Parameter(torch.tensor(0.0))
+        self.gamma = nn.Parameter(torch.tensor(float(init_gain)))
 
     def forward(self, x: torch.Tensor, context: Dict[str, Any] | None = None) -> torch.Tensor:
         if x.ndim != 6:
@@ -148,6 +157,7 @@ class PCCTA(AttentionPlugin):
         reduced = max(channels // reduction, 1)
         self.n_phases = n_phases
         self.return_fused = return_fused
+        self.returns_fused = return_fused
         self.phase_embedding = nn.Parameter(torch.zeros(1, n_phases))
         self.phase_mlp = nn.Sequential(
             nn.Linear(n_phases, n_phases),
@@ -168,9 +178,9 @@ class PCCTA(AttentionPlugin):
         phase_embedding = self.phase_embedding[:, :t]
         s = x.mean(dim=(-1, -2, -3))
         phase_logits = self.phase_mlp(s.mean(dim=2) + phase_embedding)
-        p = torch.softmax(phase_logits, dim=1)
-        z = self.channel_mlp(s.mean(dim=1))
-        gated = x * p[:, :, None, None, None, None] * z[:, None, :, None, None, None]
+        phase_scale = torch.softmax(phase_logits, dim=1)
+        channel_scale = _identity_centered_scale(self.channel_mlp(s.mean(dim=1)))
+        gated = x * phase_scale[:, :, None, None, None, None] * channel_scale[:, None, :, None, None, None]
         if self.return_fused:
             return gated.sum(dim=1)
         return x + gated
@@ -189,6 +199,7 @@ class PhaseFusion(AttentionPlugin):
         t = x.shape[1]
         alpha = torch.softmax(self.weights[:t], dim=0)
         return (x * alpha[None, :, None, None, None, None]).sum(dim=1)
+
 
 
 def build_attention_stack(
@@ -215,6 +226,7 @@ def build_attention_stack(
                     fixed_idx=int(spec.get('fixed_idx', fixed_idx)),
                     fixed_as_query=bool(spec.get('fixed_as_query', True)),
                     broadcast_context=bool(spec.get('broadcast_context', True)),
+                    init_gain=float(spec.get('init_gain', 0.1)),
                 )
             )
         elif name == 'pccta':

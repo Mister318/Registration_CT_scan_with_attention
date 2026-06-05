@@ -24,17 +24,52 @@ def set_split_column(df: pd.DataFrame, train_ratio: float, val_ratio: float, tes
     indices = np.arange(len(df))
     rng.shuffle(indices)
     n = len(df)
-    n_train = int(round(n * train_ratio))
-    n_val = int(round(n * val_ratio))
-    n_train = min(max(n_train, 1), n) if n > 0 else 0
-    n_val = min(max(n_val, 0), max(n - n_train, 0))
-    n_test = max(n - n_train - n_val, 0)
+    if n == 0:
+        df['split'] = []
+        return df
 
-    split = np.array(['test'] * n, dtype=object)
+    ratios = np.array([train_ratio, val_ratio, test_ratio], dtype=float)
+    ratios = ratios / ratios.sum() if ratios.sum() > 0 else np.array([1.0, 0.0, 0.0])
+    n_train = max(1, int(round(n * ratios[0])))
+    n_val = int(round(n * ratios[1]))
+    n_test = n - n_train - n_val
+
+    while n_test < 0:
+        if n_val > 0:
+            n_val -= 1
+        else:
+            n_train -= 1
+        n_test = n - n_train - n_val
+
+    if ratios[1] > 0 and n >= 2 and n_val == 0:
+        if n_train > 1:
+            n_train -= 1
+            n_val += 1
+        elif n_test > 0:
+            n_test -= 1
+            n_val += 1
+    if ratios[2] > 0 and n >= 3 and n_test == 0:
+        if n_train > 1:
+            n_train -= 1
+            n_test += 1
+        elif n_val > 1:
+            n_val -= 1
+            n_test += 1
+
+    while n_train + n_val + n_test < n:
+        n_train += 1
+    while n_train + n_val + n_test > n:
+        if n_train > 1:
+            n_train -= 1
+        elif n_test > 0:
+            n_test -= 1
+        else:
+            n_val -= 1
+
+    split = np.empty(n, dtype=object)
     split[indices[:n_train]] = 'train'
     split[indices[n_train:n_train + n_val]] = 'val'
-    if n_test == 0 and n > 2:
-        split[indices[-1]] = 'test'
+    split[indices[n_train + n_val:n_train + n_val + n_test]] = 'test'
     df['split'] = split
     return df
 
