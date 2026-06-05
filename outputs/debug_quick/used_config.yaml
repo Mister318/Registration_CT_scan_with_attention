@@ -1,0 +1,70 @@
+experiment:
+  name: debug_quick
+  output_dir: outputs
+  seed: 42
+data:
+  manifest_path: outputs/debug_quick/manifest_with_splits.csv
+  phase_names:
+  - arterial
+  - venous
+  - delayed
+  fixed_phase: venous
+  resize:
+  - 16
+  - 16
+  - 16
+  clip_hu:
+  - -150
+  - 250
+  normalization: zscore
+  train_ratio: 0.67
+  val_ratio: 0.16
+  test_ratio: 0.17
+  batch_size: 1
+  num_workers: 0
+  pin_memory: false
+model:
+  in_channels: 1
+  n_phases: 3
+  encoder_dims:
+  - 8
+  - 16
+  - 32
+  blocks_per_level:
+  - 1
+  - 1
+  - 1
+  transformer_heads: 2
+  transformer_layers: 1
+  fixed_idx: 1
+  integration_steps: 3
+  max_displacement: 0.25
+  use_checkpointing: false
+  attention:
+    P1: []
+    P2:
+    - name: se
+      reduction: 4
+    P3: []
+    P4: []
+training:
+  epochs: 2
+  learning_rate: 0.0001
+  weight_decay: 1.0e-05
+  amp: false
+  save_every: 1
+  selection_metric: mean_tumor_dice
+  early_stopping_patience: 2
+loss:
+  similarity:
+    mind_weight: 1.0
+    ncc_weight: 0.1
+  smoothness_weight: 0.01
+  antifolding_weight: 0.0
+  weak_supervision_weight: 0.2
+  weak_supervision:
+    use_liver: true
+    use_tumor: true
+inference:
+  save_preview: true
+  preview_slice: middle

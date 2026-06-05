@@ -1,0 +1,16 @@
+{
+    "selection_metric": "mean_tumor_dice",
+    "selection_metric_mode": "max",
+    "best_score": 0.734590069490703,
+    "best_epoch": 96,
+    "best_checkpoint": "outputs/baseline_no_attention/checkpoints/best.pt",
+    "best_metric_checkpoint": "outputs/baseline_no_attention/checkpoints/best_metric.pt",
+    "best_loss": 0.162595621170051,
+    "best_loss_epoch": 98,
+    "best_loss_checkpoint": "outputs/baseline_no_attention/checkpoints/best_loss.pt",
+    "last_checkpoint": "outputs/baseline_no_attention/checkpoints/last.pt",
+    "experiment_dir": "outputs/baseline_no_attention",
+    "used_config": "outputs/baseline_no_attention/used_config.yaml",
+    "history_csv": "outputs/baseline_no_attention/history.csv",
+    "history_png": "outputs/baseline_no_attention/history.png"
+}

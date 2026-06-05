@@ -1,0 +1,22 @@
+{
+  "loss_total": 0.5884289054407014,
+  "loss_similarity": 0.36093778618507916,
+  "loss_smoothness": 8.754744501655093e-05,
+  "loss_antifolding": 0.002797087854964452,
+  "loss_weak_supervision": 0.7581958572069804,
+  "pair_0_to_1_ncc": 0.47279810077614254,
+  "pair_0_to_1_foldings": 0.0015110969963845694,
+  "pair_0_to_1_smoothness": 4.4218425601785486e-05,
+  "pair_0_to_1_liver_dice": 0.8992696040206485,
+  "pair_0_to_1_tumor_dice": 0.7214758269902732,
+  "pair_2_to_1_ncc": 0.5874631388319863,
+  "pair_2_to_1_foldings": 0.008446923288930621,
+  "pair_2_to_1_smoothness": 4.332902002109525e-05,
+  "pair_2_to_1_liver_dice": 0.8966568062702814,
+  "pair_2_to_1_tumor_dice": 0.7244018978542752,
+  "mean_ncc": 0.5301306198040644,
+  "mean_foldings": 0.004979010142657596,
+  "mean_smoothness": 4.377372281144037e-05,
+  "mean_liver_dice": 0.897963205145465,
+  "mean_tumor_dice": 0.7229388624222742
+}

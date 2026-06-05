@@ -1,0 +1,16 @@
+{
+    "selection_metric": "mean_tumor_dice",
+    "selection_metric_mode": "max",
+    "best_score": 0.825582509729562,
+    "best_epoch": 92,
+    "best_checkpoint": "outputs/exp3_pccta/checkpoints/best.pt",
+    "best_metric_checkpoint": "outputs/exp3_pccta/checkpoints/best_metric.pt",
+    "best_loss": 0.144214078107921,
+    "best_loss_epoch": 94,
+    "best_loss_checkpoint": "outputs/exp3_pccta/checkpoints/best_loss.pt",
+    "last_checkpoint": "outputs/exp3_pccta/checkpoints/last.pt",
+    "experiment_dir": "outputs/exp3_pccta",
+    "used_config": "outputs/exp3_pccta/used_config.yaml",
+    "history_csv": "outputs/exp3_pccta/history.csv",
+    "history_png": "outputs/exp3_pccta/history.png"
+}

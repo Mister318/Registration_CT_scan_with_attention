@@ -1,0 +1,9 @@
+{
+  "best_score": 0.4972973167896271,
+  "best_epoch": 2,
+  "experiment_dir": "outputs/debug_quick",
+  "best_checkpoint": "outputs/debug_quick/checkpoints/best.pt",
+  "used_config": "outputs/debug_quick/used_config.yaml",
+  "history_csv": "outputs/debug_quick/history.csv",
+  "history_png": "outputs/debug_quick/history.png"
+}

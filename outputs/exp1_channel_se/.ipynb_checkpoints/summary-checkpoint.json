@@ -1,0 +1,16 @@
+{
+  "selection_metric": "mean_tumor_dice",
+  "selection_metric_mode": "max",
+  "best_score": 0.7854141741991043,
+  "best_epoch": 10,
+  "best_checkpoint": "outputs/exp1_channel_se/checkpoints/best.pt",
+  "best_metric_checkpoint": "outputs/exp1_channel_se/checkpoints/best_metric.pt",
+  "best_loss": 1.2744274139404297,
+  "best_loss_epoch": 26,
+  "best_loss_checkpoint": "outputs/exp1_channel_se/checkpoints/best_loss.pt",
+  "last_checkpoint": "outputs/exp1_channel_se/checkpoints/last.pt",
+  "experiment_dir": "outputs/exp1_channel_se",
+  "used_config": "outputs/exp1_channel_se/used_config.yaml",
+  "history_csv": "outputs/exp1_channel_se/history.csv",
+  "history_png": "outputs/exp1_channel_se/history.png"
+}

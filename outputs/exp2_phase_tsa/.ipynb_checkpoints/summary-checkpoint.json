@@ -1,0 +1,16 @@
+{
+  "selection_metric": "mean_tumor_soft_dice",
+  "selection_metric_mode": "max",
+  "best_score": 0.6885722735630614,
+  "best_epoch": 28,
+  "best_checkpoint": "outputs/exp2_phase_tsa/checkpoints/best.pt",
+  "best_metric_checkpoint": "outputs/exp2_phase_tsa/checkpoints/best_metric.pt",
+  "best_loss": 0.15064443754298346,
+  "best_loss_epoch": 52,
+  "best_loss_checkpoint": "outputs/exp2_phase_tsa/checkpoints/best_loss.pt",
+  "last_checkpoint": "outputs/exp2_phase_tsa/checkpoints/last.pt",
+  "experiment_dir": "outputs/exp2_phase_tsa",
+  "used_config": "outputs/exp2_phase_tsa/used_config.yaml",
+  "history_csv": "outputs/exp2_phase_tsa/history.csv",
+  "history_png": "outputs/exp2_phase_tsa/history.png"
+}

@@ -1,0 +1,9 @@
+{
+  "best_score": 0.1950411008701789,
+  "best_epoch": 1,
+  "experiment_dir": "outputs/baseline_no_attention",
+  "best_checkpoint": "outputs/baseline_no_attention/checkpoints/best.pt",
+  "used_config": "outputs/baseline_no_attention/used_config.yaml",
+  "history_csv": "outputs/baseline_no_attention/history.csv",
+  "history_png": "outputs/baseline_no_attention/history.png"
+}
